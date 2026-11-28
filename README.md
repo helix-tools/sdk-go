@@ -22,11 +22,34 @@ mandatory — see [Versioning & Changelog](#versioning--changelog).
 
 ## Authentication & Credentials
 
-Every SDK call is authenticated with three values: `CustomerID`,
-`AWSAccessKeyID`, and `AWSSecretAccessKey` on `types.Config`. You get these
-from the Helix Connect portal (https://portal.helix.tools) — sign in and
-open the Credentials page, where they're revealed only once you're
-authenticated.
+### API keys (the default)
+
+Every SDK call is authenticated with two values on `types.Config`:
+`CustomerID` and `APIKey`. Create the API key in the Helix Connect portal
+(https://portal.helix.tools) under **API Keys**. The SDK exchanges the key
+for 15-minute session credentials and renews them before they expire, so
+your code never handles an AWS access key. API keys need SDK v2.20.0 or
+later; use v2.22.5 or later.
+
+```go
+cfg := types.Config{
+	APIEndpoint:    "https://api-go.helix.tools",
+	APIKey:         os.Getenv("HELIX_API_KEY"),
+	CustomerID:     os.Getenv("HELIX_CUSTOMER_ID"),
+	CredentialMode: types.CredentialModeSTS, // fail loudly instead of ever using an AWS key
+	Region:         "us-east-1",
+}
+consumer, err := consumer.NewConsumer(cfg)
+```
+
+Set `CredentialMode: types.CredentialModeSTS` explicitly and leave
+`AWSAccessKeyID`/`AWSSecretAccessKey` unset, as above. Then a missing,
+empty or whitespace-only `APIKey` is an error from `NewConsumer`/
+`NewProducer`, returned before any network call; the SDK never falls back
+to an AWS access key.
+
+`NewProducer`/`NewConsumer` check the credential at construction time, so
+a bad, revoked or expired API key fails there, not on the first call.
 
 The SDK does not read these from the environment for you; your application
 reads them (e.g. from env vars or a secrets manager) and passes them into
@@ -34,6 +57,19 @@ reads them (e.g. from env vars or a secrets manager) and passes them into
 *does* resolve automatically is `HELIX_API_ENDPOINT`, used as a fallback for
 `APIEndpoint` when it's omitted; it otherwise defaults to
 `https://api-go.helix.tools`.
+
+The key is only ever sent to an `https://` endpoint (or `localhost` during
+local development) and never appears in logs or error messages.
+
+### Legacy AWS access keys (being retired)
+
+AWS access keys are being retired. Switch to an API key; your AWS keys keep
+working until your account is moved.
+
+Until then, an integration that still uses them sets `AWSAccessKeyID` and
+`AWSSecretAccessKey` in place of `APIKey`. With no `CredentialMode`, the SDK
+signs every request with that long-lived key
+(`types.CredentialModeStatic`):
 
 ```go
 p, err := producer.NewProducer(types.Config{
@@ -45,63 +81,22 @@ p, err := producer.NewProducer(types.Config{
 })
 ```
 
-`NewProducer`/`NewConsumer` validate the AWS credentials at
-construction time, so both require real, reachable AWS credentials to
-construct.
+Adding `CredentialMode: types.CredentialModeSTS` to that config uses the AWS
+key only to obtain the same 15-minute session credentials an API key gets,
+renewed automatically. Everything else (uploads, downloads, notification
+polling) works identically in every mode.
 
-### Short-lived session credentials (opt-in)
+While you migrate, mind what happens when a config carries both:
 
-By default, the SDK signs every request with the long-lived AWS key you
-provide (`CredentialMode: types.CredentialModeStatic`) — unchanged since the
-first release. Opt into short-lived, auto-refreshing AWS session
-credentials with one config field: `CredentialMode: types.CredentialModeSTS`.
-That key is then used only as a bootstrap credential — the SDK mints a
-15-minute session credential from the Helix credential broker and refreshes
-it automatically before it expires. Everything else (uploads, downloads,
-notification polling) works identically in both modes.
-
-```go
-cfg := types.Config{
-	APIEndpoint:        "https://api-go.helix.tools",
-	AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"), // still required: bootstraps the broker mint request
-	AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-	CustomerID:         os.Getenv("HELIX_CUSTOMER_ID"),
-	Region:             "us-east-1",
-	CredentialMode:     types.CredentialModeSTS, // opt-in; default is "static"
-}
-consumer, err := consumer.NewConsumer(cfg)
-```
+- A non-empty `APIKey` wins over the AWS access keys, with a one-time
+  warning. Set `CredentialMode: types.CredentialModeStatic` to use the AWS
+  access keys instead.
+- An empty `APIKey` is ignored and the SDK uses the AWS access keys with no
+  warning, even with `CredentialMode: types.CredentialModeSTS`. Remove the
+  AWS access keys from your config once the API key works.
 
 See `CHANGELOG.md` for details and `credentials/broker.go`'s package doc for
 the lower-level `Provider`/`NewCredentialsCache` API.
-
-### API keys (opt-in, v2.20.0+)
-
-As of v2.20.0, you can bootstrap short-lived session credentials with a Helix API
-key instead of your AWS access keys. Create one in the Helix portal under
-**API Keys**, then set it via `types.Config.APIKey` (read it from an
-environment variable such as `HELIX_API_KEY` — the SDK does not read it for
-you):
-
-```go
-cfg := types.Config{
-	APIEndpoint: "https://api-go.helix.tools",
-	APIKey:      os.Getenv("HELIX_API_KEY"),
-	CustomerID:  os.Getenv("HELIX_CUSTOMER_ID"),
-	Region:      "us-east-1",
-}
-consumer, err := consumer.NewConsumer(cfg)
-```
-
-With `APIKey` set and no `CredentialMode`, the SDK mints session credentials
-using the key — no AWS access keys needed at all. If both `APIKey` and your
-AWS access keys are set, the key wins (with a one-time warning); set
-`CredentialMode: types.CredentialModeStatic` to use your AWS access keys
-instead. **Your AWS access keys keep working unchanged during this
-transition** — switching to an API key is entirely opt-in.
-
-The key is only ever sent to an `https://` endpoint (or `localhost` during
-local development) and never appears in logs or error messages.
 
 ## Quickstart — Producer
 
@@ -121,11 +116,11 @@ func main() {
 	ctx := context.Background()
 
 	p, err := producer.NewProducer(types.Config{
-		APIEndpoint:        "https://api-go.helix.tools",
-		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-		CustomerID:         os.Getenv("HELIX_CUSTOMER_ID"),
-		Region:             "us-east-1",
+		APIEndpoint:    "https://api-go.helix.tools",
+		APIKey:         os.Getenv("HELIX_API_KEY"),
+		CustomerID:     os.Getenv("HELIX_CUSTOMER_ID"),
+		CredentialMode: types.CredentialModeSTS, // fail loudly instead of ever using an AWS key
+		Region:         "us-east-1",
 	})
 	if err != nil {
 		log.Fatalf("producer: %v", err)
@@ -177,11 +172,11 @@ func main() {
 	ctx := context.Background()
 
 	c, err := consumer.NewConsumer(types.Config{
-		APIEndpoint:        "https://api-go.helix.tools",
-		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-		CustomerID:         os.Getenv("HELIX_CUSTOMER_ID"),
-		Region:             "us-east-1",
+		APIEndpoint:    "https://api-go.helix.tools",
+		APIKey:         os.Getenv("HELIX_API_KEY"),
+		CustomerID:     os.Getenv("HELIX_CUSTOMER_ID"),
+		CredentialMode: types.CredentialModeSTS, // fail loudly instead of ever using an AWS key
+		Region:         "us-east-1",
 	})
 	if err != nil {
 		log.Fatalf("consumer: %v", err)

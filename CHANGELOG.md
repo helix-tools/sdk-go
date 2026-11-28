@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+- The README now leads with Helix API keys, the default way to authenticate:
+  `CustomerID` and `APIKey` with `CredentialMode: types.CredentialModeSTS`
+  and no AWS access key, so a missing or empty key is an error when the
+  client is built. Both quickstarts and every package example on pkg.go.dev
+  use that setup. AWS access keys moved to a "Legacy AWS access keys (being
+  retired)" section, which also explains that an empty `APIKey` next to AWS
+  access keys uses those keys with no warning. No behavior change.
+
 ## 2026-10-07 (v2.22.5)
 
 ### Security

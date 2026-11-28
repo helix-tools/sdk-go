@@ -4,8 +4,10 @@ package consumer_test
 // Marketplace snippets. They are compiled by `go test` (proving the
 // snippets match the real, current API) but deliberately have no
 // "Output:" comment, so the Go testing package compiles them without
-// ever calling them. NewConsumer validates AWS credentials against STS
-// at construction time, which none of these examples can do in CI.
+// ever calling them. NewConsumer checks the Helix API key with the Helix
+// API at construction time, which none of these examples can do in CI.
+// Every example sets CredentialMode to types.CredentialModeSTS and no AWS
+// access key, so a missing or empty HELIX_API_KEY is a construction error.
 
 import (
 	"context"
@@ -23,11 +25,11 @@ func Example_quickstart() {
 	ctx := context.Background()
 
 	c, err := consumer.NewConsumer(types.Config{
-		APIEndpoint:        "https://api-go.helix.tools",
-		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-		CustomerID:         os.Getenv("HELIX_CUSTOMER_ID"),
-		Region:             "us-east-1",
+		APIEndpoint:    "https://api-go.helix.tools",
+		APIKey:         os.Getenv("HELIX_API_KEY"),
+		CustomerID:     os.Getenv("HELIX_CUSTOMER_ID"),
+		CredentialMode: types.CredentialModeSTS, // fail loudly instead of ever using an AWS key
+		Region:         "us-east-1",
 	})
 	if err != nil {
 		panic(err)
@@ -66,11 +68,11 @@ func Example_marketplace() {
 	ctx := context.Background()
 
 	c, err := consumer.NewConsumer(types.Config{
-		APIEndpoint:        "https://api-go.helix.tools",
-		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-		CustomerID:         os.Getenv("HELIX_CUSTOMER_ID"),
-		Region:             "us-east-1",
+		APIEndpoint:    "https://api-go.helix.tools",
+		APIKey:         os.Getenv("HELIX_API_KEY"),
+		CustomerID:     os.Getenv("HELIX_CUSTOMER_ID"),
+		CredentialMode: types.CredentialModeSTS, // fail loudly instead of ever using an AWS key
+		Region:         "us-east-1",
 	})
 	if err != nil {
 		panic(err)
@@ -109,11 +111,11 @@ func Example_listAndPoll() {
 	ctx := context.Background()
 
 	c, err := consumer.NewConsumer(types.Config{
-		APIEndpoint:        "https://api-go.helix.tools",
-		AWSAccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-		AWSSecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-		CustomerID:         os.Getenv("HELIX_CUSTOMER_ID"),
-		Region:             "us-east-1",
+		APIEndpoint:    "https://api-go.helix.tools",
+		APIKey:         os.Getenv("HELIX_API_KEY"),
+		CustomerID:     os.Getenv("HELIX_CUSTOMER_ID"),
+		CredentialMode: types.CredentialModeSTS, // fail loudly instead of ever using an AWS key
+		Region:         "us-east-1",
 	})
 	if err != nil {
 		panic(err)
