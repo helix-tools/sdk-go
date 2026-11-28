@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026-11-28 (v2.22.6)
 
 ### Fixed
 - When the Helix API refuses an API key because API keys are not turned on

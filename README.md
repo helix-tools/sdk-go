@@ -29,7 +29,7 @@ Every SDK call is authenticated with two values on `types.Config`:
 (https://portal.helix.tools) under **API Keys**. The SDK exchanges the key
 for 15-minute session credentials and renews them before they expire, so
 your code never handles an AWS access key. API keys need SDK v2.20.0 or
-later; use v2.22.5 or later.
+later; use v2.22.6 or later.
 
 ```go
 cfg := types.Config{
