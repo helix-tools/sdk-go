@@ -1810,10 +1810,23 @@ func TestMintError_FriendlyMessages(t *testing.T) {
 			wantMsg:    "This Helix API key has expired. Create a new key in the Helix portal under API Keys.",
 		},
 		{
+			// The text older API versions return for a company without
+			// API keys turned on.
 			name:       "403_not_enabled",
 			statusCode: http.StatusForbidden,
 			code:       "forbidden",
 			message:    "feature not enabled: sts_broker",
+			wantMsg:    "API keys are not enabled for this account yet. Keep using your AWS access keys, or contact Helix support.",
+		},
+		{
+			// The text the API returns today for the same refusal: it no
+			// longer names the internal feature flag (helix-tools/api
+			// internal/middleware/sts_broker_kill_switch.go). Same code,
+			// same status, same customer-facing message.
+			name:       "403_not_available_current_api_text",
+			statusCode: http.StatusForbidden,
+			code:       "forbidden",
+			message:    "API keys are not available for this account yet",
 			wantMsg:    "API keys are not enabled for this account yet. Keep using your AWS access keys, or contact Helix support.",
 		},
 		{
@@ -1862,6 +1875,65 @@ func TestMintError_FriendlyMessages(t *testing.T) {
 			}
 			if broker.calls() != 1 {
 				t.Errorf("broker calls after second Retrieve = %d, want still 1 (latched)", broker.calls())
+			}
+		})
+	}
+}
+
+// TestMintError_NotAvailableNearMisses_NotMapped pins the "API keys are not
+// available" match to the exact API text under a 403. The API also returns
+// "this capability is not available for this account yet" for OTHER
+// features it has not turned on; a looser match (a substring, a prefix)
+// would tell that caller to keep using AWS access keys and would latch the
+// Provider on an account-level state that can change. Each near miss must
+// keep the generic error, stay unmapped, and not latch (a second Retrieve
+// calls the broker again).
+func TestMintError_NotAvailableNearMisses_NotMapped(t *testing.T) {
+	const notEnabledMsg = "API keys are not enabled for this account yet. Keep using your AWS access keys, or contact Helix support."
+	cases := []struct {
+		name       string
+		statusCode int
+		message    string
+	}{
+		{"403_generic_capability_text", http.StatusForbidden, "this capability is not available for this account yet"},
+		{"403_text_with_suffix", http.StatusForbidden, "API keys are not available for this account yet: contact support"},
+		{"403_text_with_prefix", http.StatusForbidden, "forbidden: API keys are not available for this account yet"},
+		{"400_exact_text_wrong_status", http.StatusBadRequest, "API keys are not available for this account yet"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			broker := newFakeBroker(t, func(int) (int, string) {
+				return tc.statusCode, errorBody("forbidden", tc.message, "req-"+tc.name)
+			})
+			p, err := NewProvider(testAPIKeyBrokerConfig(broker.server.URL))
+			if err != nil {
+				t.Fatalf("NewProvider: %v", err)
+			}
+
+			_, err = p.Retrieve(context.Background())
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if err.Error() == notEnabledMsg {
+				t.Errorf("Error() = %q, a near miss must not get the not-enabled message", err.Error())
+			}
+			mErr, ok := err.(*MintError)
+			if !ok {
+				t.Fatalf("err type = %T, want *MintError", err)
+			}
+			if mErr.Friendly {
+				t.Error("Friendly = true, want false for an unmapped message")
+			}
+			if broker.calls() != 1 {
+				t.Fatalf("broker calls after first Retrieve = %d, want 1", broker.calls())
+			}
+
+			if _, err := p.Retrieve(context.Background()); err == nil {
+				t.Fatal("second Retrieve: expected error, got nil")
+			}
+			if broker.calls() != 2 {
+				t.Errorf("broker calls after second Retrieve = %d, want 2 (a near miss must not latch)", broker.calls())
 			}
 		})
 	}

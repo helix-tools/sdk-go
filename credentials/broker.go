@@ -184,7 +184,12 @@ func (e *MintError) Error() string {
 // (the canonical codes) OR "api_key_revoked" (the newer canonical form), with the
 // human-readable detail living in message, not code — "feature not enabled:
 // sts_broker" and "api key revoked" are both exact MESSAGE strings, never
-// codes, so they are matched against message, not code.
+// codes, so they are matched against message, not code. The not-enabled
+// refusal has two texts: older API versions say "feature not enabled:
+// sts_broker", the current API says "API keys are not available for this
+// account yet" (it no longer names the internal flag). Both map to the same
+// message; the API's generic "this capability is not available for this
+// account yet", sent for other features, is deliberately not matched.
 func friendlyMintErrorMessage(statusCode int, code, message string, usedAPIKey bool) string {
 	if usedAPIKey && statusCode == http.StatusUnauthorized {
 		return "Helix API key was rejected. Create a new key in the Helix portal under API Keys."
@@ -203,7 +208,7 @@ func friendlyMintErrorMessage(statusCode int, code, message string, usedAPIKey b
 	switch message {
 	case "api key revoked":
 		return "This Helix API key has been revoked. Create a new key in the Helix portal under API Keys."
-	case "feature not enabled: sts_broker":
+	case "feature not enabled: sts_broker", "API keys are not available for this account yet":
 		return "API keys are not enabled for this account yet. Keep using your AWS access keys, or contact Helix support."
 	default:
 		return ""
@@ -324,7 +329,8 @@ func isLatchableMintError(err error) bool {
 // revoked/expired/retired codes, OR — because the revoked-key and
 // not-enabled-feature responses carry their distinguishing text in
 // error.message, not error.code (code is just "forbidden") — when
-// error.message, compared exactly, is one of the two message-keyed cases.
+// error.message, compared exactly, is one of the message-keyed cases (the
+// revoked text, or either not-enabled text; see friendlyMintErrorMessage).
 // code and message must be the RAW envelope values, captured before any
 // friendly-text substitution.
 func isLatchableMintCode(statusCode int, code, message string) bool {
@@ -339,7 +345,7 @@ func isLatchableMintCode(statusCode int, code, message string) bool {
 		return true
 	}
 	switch message {
-	case "api key revoked", "feature not enabled: sts_broker":
+	case "api key revoked", "feature not enabled: sts_broker", "API keys are not available for this account yet":
 		return true
 	default:
 		return false

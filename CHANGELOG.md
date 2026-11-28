@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+- When the Helix API refuses an API key because API keys are not turned on
+  for the account, `credentials.MintError` again shows the clear message
+  ("API keys are not enabled for this account yet. Keep using your AWS
+  access keys, or contact Helix support.") instead of the raw refusal. The
+  API now words that refusal "API keys are not available for this account
+  yet"; the SDK recognises both the new and the old wording, and still
+  stops retrying the same key once it has been refused.
+
 ### Documentation
 - The README now leads with Helix API keys, the default way to authenticate:
   `CustomerID` and `APIKey` with `CredentialMode: types.CredentialModeSTS`
